@@ -1,6 +1,6 @@
 import io
 import os
-from typing import List
+import gc
 
 import numpy as np
 from fastapi import FastAPI, File, UploadFile
@@ -10,6 +10,7 @@ from rapidocr_onnxruntime import RapidOCR
 app = FastAPI(title="OCR Service (PaddleOCR ONNX)")
 
 _engine = RapidOCR()
+MAX_IMAGE_SIDE = int(os.getenv("OCR_MAX_IMAGE_SIDE", "1800"))
 
 
 @app.get("/health")
@@ -103,10 +104,15 @@ def _reconstruct_text(items):
 @app.post("/ocr")
 async def ocr_image(file: UploadFile = File(...)):
     content = await file.read()
-    image = Image.open(io.BytesIO(content)).convert("RGB")
-    img = np.array(image)
+    with Image.open(io.BytesIO(content)) as source:
+        image = source.convert("RGB")
+    image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
+    img = np.asarray(image, dtype=np.uint8)
 
     result, elapse = _engine(img)
+    del img
+    image.close()
+    gc.collect()
     text, lines, confs = _reconstruct_text(result)
 
     avg_conf = (sum(confs) / len(confs) * 100.0) if confs else 0.0

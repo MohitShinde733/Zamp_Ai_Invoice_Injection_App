@@ -288,7 +288,8 @@ public class InvoiceProcessingService {
                         StringBuilder ocr = new StringBuilder();
                         double confSum = 0; int confCount = 0;
                         for (int i = 0; i < pages; i++) {
-                            BufferedImage rendered = renderer.renderImageWithDPI(i, 300);
+                            // Keep the page image within the OCR service's free-tier memory budget.
+                            BufferedImage rendered = renderer.renderImageWithDPI(i, 180);
                             pageImages.add(toGrayscale(rendered)); // keep original render for re-read
                             byte[] png = imageToPngBytes(rendered);
                             PaddleOcrClient.OcrResponse resp = paddleOcrClient.ocrPng(png);
