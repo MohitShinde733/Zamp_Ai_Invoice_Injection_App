@@ -1,15 +1,18 @@
 import io
 import os
 import gc
+from threading import Lock
 
 import numpy as np
 from fastapi import FastAPI, File, UploadFile
 from PIL import Image
 from rapidocr_onnxruntime import RapidOCR
+from starlette.concurrency import run_in_threadpool
 
 app = FastAPI(title="OCR Service (PaddleOCR ONNX)")
 
 _engine = RapidOCR()
+_engine_lock = Lock()
 MAX_IMAGE_SIDE = int(os.getenv("OCR_MAX_IMAGE_SIDE", "1800"))
 
 
@@ -101,6 +104,13 @@ def _reconstruct_text(items):
     return "\n".join(out_lines), line_items, confs
 
 
+def _run_ocr(image):
+    # RapidOCR is synchronous and CPU-heavy. Keep it off the ASGI event loop so
+    # Render's /health probes can be served while a page is being recognized.
+    with _engine_lock:
+        return _engine(image)
+
+
 @app.post("/ocr")
 async def ocr_image(file: UploadFile = File(...)):
     content = await file.read()
@@ -109,7 +119,7 @@ async def ocr_image(file: UploadFile = File(...)):
     image.thumbnail((MAX_IMAGE_SIDE, MAX_IMAGE_SIDE), Image.Resampling.LANCZOS)
     img = np.asarray(image, dtype=np.uint8)
 
-    result, elapse = _engine(img)
+    result, elapse = await run_in_threadpool(_run_ocr, img)
     del img
     image.close()
     gc.collect()
