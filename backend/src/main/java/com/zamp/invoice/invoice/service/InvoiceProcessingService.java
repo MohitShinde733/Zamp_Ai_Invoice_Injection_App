@@ -99,6 +99,7 @@ public class InvoiceProcessingService {
         if (file == null || file.isEmpty()) throw new ApiException(HttpStatus.BAD_REQUEST, "PDF file is required");
         String name = Optional.ofNullable(file.getOriginalFilename()).orElse("invoice.pdf").toLowerCase();
         if (!name.endsWith(".pdf")) throw new ApiException(HttpStatus.BAD_REQUEST, "Only PDF files are supported");
+        log.info("Invoice upload received: fileName={}, sizeBytes={}, uploadedByUserId={}", name, file.getSize(), user.getId());
 
         try {
             byte[] bytes = file.getBytes();
@@ -147,6 +148,7 @@ public class InvoiceProcessingService {
         List<CheckResult> checks = new ArrayList<>();
         int stageOrder = 1;
         try {
+            log.info("Run processing started: runId={}, invoiceFileId={}", run.getId(), file.getId());
             logStage(run.getId(), stageOrder++, "INTAKE", "PASSED", "PDF received and stored", Map.of("fileName", file.getOriginalFileName(), "sha256", file.getFileSha256()));
 
             // Stage 1: extract text / OCR
@@ -184,7 +186,10 @@ public class InvoiceProcessingService {
             }
 
             // Stage 2: structured extraction via Spring AI
+            log.info("Text extraction completed: runId={}, mode={}, confidence={}, textLength={}",
+                    run.getId(), extraction.mode(), extraction.confidence(), extraction.text() == null ? 0 : extraction.text().length());
             if (extraction.text() == null || extraction.text().trim().length() < 20) {
+                log.warn("Skipping AI extraction because extracted text is empty/unreadable: runId={}", run.getId());
                 logStage(run.getId(), stageOrder++, "AI_EXTRACTION", "SKIPPED", "Skipped AI extraction because extracted text is empty/unreadable", Map.of());
                 checks.add(CheckResult.builder().category("DOCUMENT").checkCode("NO_EXTRACTABLE_TEXT")
                         .result("FAIL").failureOutcome("HOLD").confidence(BigDecimal.ZERO)
