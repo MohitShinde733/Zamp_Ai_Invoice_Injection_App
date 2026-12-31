@@ -111,6 +111,7 @@ public class PoExtractionService {
             String json = extractJson(response);
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
+            log.warn("PO AI extraction failed, using fallback parser", e);
             Map<String, Object> fallback = new HashMap<>();
             fallback.put("poNumber", find(text, "PO\\s*(?:Number|No)?[:#]?\\s*([A-Z0-9-]+)"));
             fallback.put("vendorName", find(text, "Vendor:?\\s*(.*)"));

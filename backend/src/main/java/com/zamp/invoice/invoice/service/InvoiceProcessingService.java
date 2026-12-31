@@ -21,6 +21,7 @@ import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.slf4j.MDC;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -122,13 +123,20 @@ public class InvoiceProcessingService {
                     .startedAt(OffsetDateTime.now())
                     .build());
 
-            processRun(run, invoiceFile, bytes);
-            InvoiceRun finalRun = runRepo.findById(run.getId()).orElse(run);
-            return Map.of("runId", finalRun.getId(), "status", finalRun.getRunStatus(), "outcome", finalRun.getFinalOutcome());
+            MDC.put("runId", run.getId().toString());
+            try {
+                log.info("Invoice processing started for runId={}, file={}", run.getId(), invoiceFile.getOriginalFileName());
+                processRun(run, invoiceFile, bytes);
+                InvoiceRun finalRun = runRepo.findById(run.getId()).orElse(run);
+                log.info("Invoice processing completed for runId={}, outcome={}", finalRun.getId(), finalRun.getFinalOutcome());
+                return Map.of("runId", finalRun.getId(), "status", finalRun.getRunStatus(), "outcome", finalRun.getFinalOutcome());
+            } finally {
+                MDC.remove("runId");
+            }
         } catch (ApiException e) {
             throw e;
         } catch (Exception e) {
-            e.printStackTrace();
+            log.error("Unexpected error during invoice upload/process", e);
             String msg = e.getClass().getName() + ": " + e.getMessage();
             if (e.getCause() != null) msg += " | cause: " + e.getCause();
             throw new ApiException(HttpStatus.INTERNAL_SERVER_ERROR, "Failed to process invoice: " + msg);
@@ -243,6 +251,7 @@ public class InvoiceProcessingService {
             runRepo.save(run);
             logStage(run.getId(), stageOrder++, "DECISION", "PASSED", "Decision generated: " + outcome.name(), Map.of("outcome", outcome.name(), "decisiveReason", decisive));
         } catch (Exception e) {
+            log.error("Invoice processing failed for runId={}", run.getId(), e);
             run.setRunStatus("FAILED");
             run.setErrorMessage(e.getMessage());
             run.setCompletedAt(OffsetDateTime.now());
@@ -896,6 +905,7 @@ public class InvoiceProcessingService {
             logStage(runId, stageOrder, "AI_EXTRACTION", "PASSED", "Structured extraction completed", Map.of("documentType", String.valueOf(map.get("documentType"))));
             return map;
         } catch (Exception e) {
+            log.warn("Invoice AI extraction failed, using fallback parser. runId={}", runId, e);
             logStage(runId, stageOrder, "AI_EXTRACTION", "WARN", "AI extraction failed, using fallback parser: " + e.getMessage(), Map.of());
             checks.add(CheckResult.builder().category("DOCUMENT").checkCode("AI_EXTRACTION_FALLBACK")
                     .result("WARN").failureOutcome("REVIEW").confidence(BigDecimal.valueOf(50))
