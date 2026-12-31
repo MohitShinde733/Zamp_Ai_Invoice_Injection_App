@@ -1,0 +1,14 @@
+.git
+.gitignore
+.env
+**/target
+**/.DS_Store
+data
+mock-data
+overview.md
+STARTUP.md
+README.md
+README_DEPLOY_HF.md
+docker-compose.yml
+docker-compose.oracle.yml
+policy

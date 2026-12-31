@@ -19,6 +19,8 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.http.HttpStatus;
@@ -41,6 +43,8 @@ import java.util.*;
 
 @Service
 public class InvoiceProcessingService {
+    private static final Logger log = LoggerFactory.getLogger(InvoiceProcessingService.class);
+
     private final StorageService storageService;
     private final InvoiceFileRepository fileRepo;
     private final InvoiceRunRepository runRepo;
@@ -884,7 +888,9 @@ public class InvoiceProcessingService {
                 TEXT:
                 """ + text;
         try {
+            log.info("Invoice AI request prompt: {}", prompt);
             String response = chatClient.prompt().user(prompt).call().content();
+            log.info("Invoice AI response: {}", response);
             String json = extractJson(response);
             Map<String, Object> map = objectMapper.readValue(json, new TypeReference<>() {});
             logStage(runId, stageOrder, "AI_EXTRACTION", "PASSED", "Structured extraction completed", Map.of("documentType", String.valueOf(map.get("documentType"))));

@@ -10,6 +10,8 @@ import org.apache.pdfbox.Loader;
 import org.apache.pdfbox.pdmodel.PDDocument;
 import org.apache.pdfbox.rendering.PDFRenderer;
 import org.apache.pdfbox.text.PDFTextStripper;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 import org.springframework.ai.chat.client.ChatClient;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
@@ -23,6 +25,8 @@ import java.util.*;
 
 @Service
 public class PoExtractionService {
+    private static final Logger log = LoggerFactory.getLogger(PoExtractionService.class);
+
     private final ChatClient chatClient;
     private final ObjectMapper objectMapper;
     private final VendorRepository vendorRepository;
@@ -101,7 +105,9 @@ public class PoExtractionService {
                 TEXT:
                 """ + (text == null ? "" : text);
         try {
+            log.info("PO AI request prompt: {}", prompt);
             String response = chatClient.prompt().user(prompt).call().content();
+            log.info("PO AI response: {}", response);
             String json = extractJson(response);
             return objectMapper.readValue(json, new TypeReference<>() {});
         } catch (Exception e) {
